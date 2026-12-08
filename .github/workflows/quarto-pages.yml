@@ -25,15 +25,27 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: quarto-dev/quarto-actions/setup@v2
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          use-public-rspm: true
-      - name: Install R dependencies for rendering archived results
-        run: Rscript -e 'install.packages(c("rmarkdown", "knitr", "readr", "dplyr"), repos = "https://cloud.r-project.org")'
+      - name: Install stable prebuilt R and rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base r-cran-rmarkdown r-cran-knitr r-cran-readr r-cran-dplyr
+          Rscript -e 'stopifnot(all(vapply(c("rmarkdown","knitr","readr","dplyr"),requireNamespace,logical(1),quietly=TRUE)))'
+      - name: Run Assignment 8 independent fallback simulation
+        working-directory: epps6302
+        shell: bash
+        run: |
+          set -euo pipefail
+          if sudo apt-get install -y --no-install-recommends r-cran-tidyverse r-cran-stringdist r-cran-data.table r-cran-logger r-base-dev && sudo Rscript -e 'if (!requireNamespace("phonics", quietly=TRUE)) install.packages("phonics",repos="https://cloud.r-project.org"); stopifnot(requireNamespace("phonics",quietly=TRUE))' && Rscript Assignment08_Hanying.R && test -s assign08-results/final_quality.csv; then
+            cp _original/assignment8.qmd assignment8.qmd
+            echo "Independent fallback results generated; instructor workshop verification still required."
+          else
+            echo "::warning::Assignment 8 simulation did not finish. Retaining clearly marked pending report."
+            find assign08-results -type f ! -name README.txt -delete
+          fi
       - name: Render Quarto project
         working-directory: epps6302
         run: quarto render
@@ -62,7 +74,7 @@ jobs:
           path: _publish
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
