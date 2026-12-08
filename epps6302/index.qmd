@@ -1,0 +1,17 @@
+---
+title: "EPPS 6302 — Methods of Data Collection and Production"
+subtitle: "Fall 2026 · Hanying Bi"
+---
+
+Instructor: Karl Ho. This website collects the eight assignments for this course, separate from earlier coursework.
+
+1. [Assignment 1: Personal Website Design](assignment1.qmd)
+2. [Assignment 2: Google Trends](assignment2.qmd)
+3. [Assignment 3: ACS via tidycensus](assignment3.qmd)
+4. [Assignment 4: Webscraping](assignment4.qmd)
+5. [Assignment 5: Government Data API](assignment5.qmd) — draft, analysis outputs pending
+6. [Assignment 6: Text Analytics with quanteda](assignment6.qmd) — draft, analysis outputs pending
+7. [Assignment 7: YouTube API](assignment7.qmd) — draft, analysis outputs pending
+8. [Assignment 8: Record Linkage](assignment8.qmd) — draft, analysis outputs pending
+
+[Return to the main personal website](https://hanyingbi.github.io/).

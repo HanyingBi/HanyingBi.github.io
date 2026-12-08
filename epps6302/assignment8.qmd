@@ -1,0 +1,107 @@
+---
+title: "Assignment 8: Record Linkage — Matching Simulated TRS and TEA Records"
+author: "Hanying Bi"
+format:
+  html:
+    toc: true
+    code-tools: true
+---
+
+
+
+*Result pending the validated local simulation run.*
+
+
+::: {.callout-warning}
+## Provisional replication — verify before submission
+The source used for these results is ****pending****. The instructor's original `record_linkage_workshop.R` and handout were not available when this draft was prepared. The rules, simulated name pools, candidate counts, and first-100 validation ordering in the fallback are not claims about the instructor's exact experiment. Replace the fallback inputs and reconcile the rule definitions with the original workshop, rerun the analysis, and revise the interpretation before submitting. The current report is an AI-assisted draft, not evidence that the original workshop has been run. The original executable Quarto report is preserved in `_original/assignment8.qmd`; replace this draft with that file only after generating and verifying the required results.
+:::
+
+## 1. Question and readings
+
+How many individuals appear in both simulated Teacher Retirement System (TRS) and Texas Education Agency (TEA) files, and how sensitive is that estimate to errors in their identifying information? Linkage does not establish a person's employment history or eligibility; it only proposes that two records refer to the same individual.
+
+**Fellegi–Sunter versus a weighted score.** The Fellegi–Sunter model estimates agreement-pattern probabilities among true matches and nonmatches, and uses their likelihood ratio (with a match prior for posterior probabilities) to assess evidence for a link. A manually weighted similarity score is not a calibrated probability and does not, by itself, estimate these quantities or the underlying match prevalence.
+
+**Unique identifiers.** A reliable unique identifier can establish a match directly, avoiding unnecessary uncertainty from imperfect names and birth dates. Records lacking such an identifier require probabilistic comparisons, because multiple individuals may share similar attributes and genuine matches may disagree on those attributes (Enamorado, Fifield, and Imai 2019; Foster et al. 2020).
+
+## 2. Building the linkage
+
+The experiment uses seed 42, **pending** TRS and **pending** TEA records, and **pending** known overlapping individuals. The baseline uses 20% corruption, with 10% and 40% scenarios for comparison. The three sequential deterministic rules accept only pairs unique on both sides: exact first name, last name and date of birth; exact first name and date with Soundex last-name agreement; and exact names with birth-year agreement. Unmatched records are scored by Jaro–Winkler name similarity and date agreement (1 for exact date, 0.5 for year only, 0 otherwise). The original-style weights are 0.40, 0.30 and 0.30 for these fields. Greedy assignment enforces one-to-one links.
+
+### 2a. Corruption experiments (threshold 0.95)
+
+
+*Result pending the validated local simulation run.*
+
+
+Between 10% and 40% corruption, the largest absolute movement is in ****pending**** (**pending**). Corruption disrupts exact agreement, so genuinely matching records may be rejected or displaced by similar but unrelated candidates. Precision can also decline when incorrect links survive; recall counts missing true links, and F1 combines both. These results are specific to the simulated error mechanism, not estimates of real administrative data quality.
+
+### 2b. Full validation versus first 100 rows
+
+The first-100 order is documented as: **pending**. Compared with this restricted evaluation, the maximum absolute changes using the full key are **pending**, **pending**, and **pending** of the unit scale for precision, recall and F1, respectively. An unrepresentative shortcut can hide difficult negatives or true links and therefore mislead threshold selection.
+
+
+*Result pending the validated local simulation run.*
+
+
+### 2c. Blocking
+
+The surname-initial restriction reduces the candidate list from **pending** to **pending** pairs and excludes **pending** still-reachable true pairs. Recall changes from **pending** to **pending** at 0.95. The audit first scores the full Cartesian product to measure this exclusion, so these are candidate reductions, not measured runtime savings. The final model remains unblocked to preserve the possibility of recovering corrupted initials.
+
+### 2d. Data-derived weights
+
+I estimate exact agreement rates among known matches (m) and nonmatches (u), with one pseudo-count in each binary outcome. Normalizing log(m/u) produces positive similarity weights summing to one. This is a supervised heuristic, not the full Fellegi–Sunter likelihood, which also uses disagreement probabilities. The key is used for fitting and evaluation, so the comparison is in-sample and potentially optimistic.
+
+
+*Result pending the validated local simulation run.*
+
+
+## 3. Calibration and review
+
+A false link can associate another person's administrative information with the wrong individual; a missed link understates overlap. I therefore assign a false-positive cost of five and a false-negative cost of one, choosing the threshold that minimizes this loss over 0.70–0.99 (ties prioritize precision). The selected cutoff is ****pending****, with precision **pending** and recall **pending**. A different policy objective could rationally select another cutoff.
+
+
+*Result pending the validated local simulation run.*
+
+
+The review band is [**pending**, **pending**), restricted to records not already linked. It contains **pending** pairs, of which **pending** are true matches (**pending**). It is selected under a capacity of 50 and a review cost of 0.2 relative to a recovered match worth one. This calculation assumes perfect review; actual reviewers need independent evidence and should never automatically accept every borderline pair. An empty band means no review was worthwhile under this illustrative policy.
+
+## 4. Quality, errors and downstream consequences
+
+
+*Result pending the validated local simulation run.*
+
+
+The probabilistic stage adds **pending** true and **pending** false links. The combined estimate is **pending** rather than **pending**: false positives contribute an upward error of **pending**, and false negatives contribute a downward error of **pending**. Net bias is **pending** individuals (**pending**). Even an accurate total can conceal offsetting errors and incorrect individual assignments.
+
+### 4a. Anonymous diagnostic examples
+
+
+*Result pending the validated local simulation run.*
+
+
+For a missed link, the largest weighted similarity deficit identifies a candidate field for inspection; an above-threshold pair can instead be excluded by earlier decisions or one-to-one competition. For a false link, unusually high similarities between unrelated records are the problem, and no single field necessarily explains acceptance. The cause labels originate in the simulation where available and do not establish causal explanations for real records.
+
+## 5. Limits and data note
+
+The answer key is reliable for the fallback only because shared identities are assigned by construction, independently of their visible fields. It does not validate real TRS or TEA records. If the key omitted genuine matches or mislabeled nonmatches, the measured error rates and chosen threshold could be wrong. Common or similar names, initials changed by transcription, abbreviations, and incorrect dates can affect linkage unequally across groups. Real data may include missing fields, duplicated people, multilingual naming conventions, and correlated errors absent from this exercise. Independent clerical review, representative validation, and group-specific quality checks would be needed before drawing substantive conclusions. This linkage cannot estimate employment outcomes or the size of a real population.
+
+
+*Result pending the validated local simulation run.*
+
+
+Raw simulated records and answer keys stay in the ignored `data/` directory. Public outputs are anonymous diagnostics and aggregates. No API or live administrative records were used. The optional EM extension is not included.
+
+## References
+
+- Foster, I., R. Ghani, R. S. Jarmin, F. Kreuter, and J. Lane, eds. 2020. *Big Data and Social Science*, Chapter 3. <https://textbook.coleridgeinitiative.org/chap-link.html>.
+- Enamorado, T., B. Fifield, and K. Imai. 2019. “Using a Probabilistic Model to Assist Merging of Large-Scale Administrative Records.” *American Political Science Review* 113(2): 353–371. <https://doi.org/10.1017/S0003055418000783>.
+
+## AI assistance and student verification
+
+ChatGPT (GPT-6.2, subscription version) drafted the fallback R workflow, Quarto prose, visualization code, and operating instructions at the student's request to save time. The original workshop was not provided. The student must check every AI-produced line against R/package documentation, run and reconcile the instructor's original workshop, verify tables against the answer key, and write/revise their own interpretation. This disclosure does not assert that those checks have already been performed. Attach the assignment-related AI exchange as required by the course, excluding private credentials or unrelated personal information. See `AI_review_checklist.md`.
+
+## Code appendix
+
+[R analysis script](Assignment08_Hanying.R).

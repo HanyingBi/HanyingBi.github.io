@@ -1,0 +1,123 @@
+---
+title: "Assignment 6: Text Analytics with quanteda"
+author: "Hanying Bi"
+format:
+  html:
+    toc: true
+    code-fold: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+::: {.callout-warning}
+## Draft: analysis outputs not yet available
+The original analysis script is included, but the archived package lacks the generated outputs. Run the script locally, review the results, and render again. No missing results have been fabricated.
+:::
+
+
+```{r}
+#| include: false
+library(readr)
+library(knitr)
+folder <- "assign06-data"
+load_result <- function(n) {
+  p <- file.path(folder,paste0(n,".csv"))
+  if(file.exists(p)) read_csv(p,show_col_types=FALSE) else NULL
+}
+show_table <- function(n, k=10) {
+  d <- load_result(n)
+  if(is.null(d)) cat("*Not yet available: run the analysis script.*\n") else print(kable(head(d,k),digits=3))
+}
+show_plot <- function(n) {
+  p <- file.path(folder,paste0(n,".png"))
+  if(file.exists(p)) print(include_graphics(p)) else cat("*Figure not yet generated.*\n")
+}
+term_list <- function(x, field, n=5) if(is.null(x)||!nrow(x)) "not yet available" else paste(head(x[[field]],n),collapse=", ")
+st <- load_result("run_status")
+tw <- load_result("tweet_summary"); tf <- load_result("tweet_frequency")
+cc <- load_result("cpd_counts"); cs <- load_result("cpd_search_note"); ck <- load_result("cpd_keyness"); cw <- load_result("cpd_kwic_summary"); ct <- load_result("cpd_kwic_terms")
+im <- load_result("inaugural_metrics"); ik <- load_result("inaugural_keyness"); wf <- load_result("wordfish_positions"); wi <- load_result("wordfish_info"); wt <- load_result("wordfish_terms"); sim <- load_result("inaugural_cosine")
+if(!is.null(sim)) sim <- sim[sim$document1!=sim$document2 & sim$document1<sim$document2,]
+key_summary <- function(d) if(is.null(d)||!nrow(d)) "comparison unavailable" else paste0("target: ",term_list(d[order(-d$chi2),],"feature",4),"; reference: ",term_list(d[order(d$chi2),],"feature",4))
+```
+
+```{r}
+#| results: asis
+if(is.null(st)||!all(c("Tweets","Inaugurals","CPD") %in% st$stage[st$status=="completed"])) cat("**Analysis status: incomplete.** Run `Assignment06_Hanying.R` and review the run-status table before submission. No unobserved results are reported.\n\n")
+```
+
+## 2.a. Summit discourse: public and government
+
+**Public texts.** The instructor's archived November 2021 Biden–Xi summit tweets are a keyword- and time-window-selected sample, not a representative survey. I tokenize the text, remove punctuation, URLs, numbers and English stop words, and retain document-level counts. `r if(is.null(tw)) "The archive has not yet been retrieved." else sprintf("The archive contains %s rows and %s nonempty texts.",tw$raw_rows,tw$nonempty_texts)` The most frequent cleaned terms are `r term_list(tf,"word")`. Hashtag and mention networks count co-occurrence within tweets: a connection does not establish a conversation, endorsement, or relationship between users. Four-dimensional latent semantic analysis (LSA), where feasible, summarizes associations in a trimmed term–document matrix. Large absolute loadings indicate terms important to a dimension, not verified topics or attitudes.
+
+```{r}
+#| results: asis
+show_plot("tweet_frequency")
+show_plot("tweet_hashtag_network")
+show_plot("tweet_mention_network")
+show_plot("tweet_lsa")
+show_table("tweet_lsa_terms", 20)
+```
+
+**Government texts.** I use GovInfo's Compilation of Presidential Documents (CPD), querying the phrase “Xi Jinping” from January 20, 2021 onward. `r if(is.null(cc)) "The administration comparison awaits the API collection." else paste0("Included documents by administration: ",paste(paste(cc$administration,cc$documents,sep=" = "),collapse="; "),".")` KWIC reads the five tokens on either side of the phrase; `r if(is.null(cw)) "the number of occurrences is not yet available." else paste0(cw$matches," occurrences were identified.")` Frequent context terms are `r term_list(ct,"term")`. Chi-square keyness contrasts pooled Biden and Trump word counts (`r key_summary(ck)`). Positive values favor Biden and negative values favor Trump. These are relative textual differences, not causal effects of presidential leadership; the administrations cover unequal periods and potentially different genres.
+
+```{r}
+#| results: asis
+show_plot("cpd_keyness")
+show_table("cpd_kwic_terms")
+```
+
+**Comparison.** The tweets reflect selected public-facing commentary during a particular event, including possible amplification and repetition. CPD records official communications curated by the Office of the Federal Register for public and administrative audiences. The latter can illuminate official framing of US–China relations but does not capture private negotiations. Its longer time span and selection process make direct frequency comparisons with summit tweets misleading. Neither corpus establishes what the general population believes.
+
+## 2.b. Presidential inaugural addresses, 1945 onward
+
+Inaugurals are a ceremonial genre addressed to national and international audiences. I compare word counts, type-token ratios (TTR), Flesch reading ease, Flesch–Kincaid grade level, and cosine similarity of cleaned word counts. TTR depends on length; readability measures surface complexity rather than policy substance. `r if(is.null(im)) "The metrics have not yet been calculated." else sprintf("The installed corpus contains %d speeches in the selected period; the shortest is %s (%d words) and the longest is %s (%d words).",nrow(im),im$document[which.min(im$words)],min(im$words),im$document[which.max(im$words)],max(im$words))` `r if(is.null(sim)||!nrow(sim)) "" else {p<-sim[which.max(sim$cosine),];sprintf("The most similar distinct pair by cosine is %s and %s (%.3f).",p$document1,p$document2,p$cosine)}` Party keyness uses pooled Democratic versus Republican counts (`r key_summary(ik)`). Differences may reflect historical events, individual style and party composition rather than party alone.
+
+`r if(is.null(im)) "The latest address must be checked in the installed corpus." else paste0("The latest address in the installed corpus is ",max(im$year),".")` If 2025 is missing, I would retrieve the official January 20, 2025 [Inaugural Address (DCPD-202500103)](https://www.govinfo.gov/app/details/DCPD-202500103), remove editorial metadata, add a document with Year = 2025, President = Trump and Party = Republican, and rerun all comparisons. I do not silently mix sources or versions.
+
+```{r}
+#| results: asis
+show_table("inaugural_metrics",50)
+show_plot("inaugural_length")
+show_plot("inaugural_cosine")
+show_plot("inaugural_keyness")
+```
+
+## 3. Wordfish
+
+Wordfish estimates a one-dimensional scale from word counts using a Poisson model, with expected counts given by $\exp(\alpha_i+\psi_j+\beta_j\theta_i)$: document effects capture length, word effects capture baseline frequency, and word discrimination interacts with document position. I fit it to cleaned inaugural word counts after removing terms appearing in fewer than two speeches. The `dir` argument fixes the sign ambiguity by ordering two selected documents; it does not make the axis ideological. `r if(is.null(wi)) "The model has not yet run." else paste0("The direction anchors are ",wi$first_anchor," and ",wi$second_anchor,".")` `r if(is.null(wf)||is.null(wt)) "" else paste0("The lowest and highest estimated positions belong to ",wf$document[which.min(wf$theta)]," and ",wf$document[which.max(wf$theta)],", respectively. Terms at the negative pole include ",term_list(wt[order(wt$beta),],"feature",4),"; at the positive pole, ",term_list(wt[order(-wt$beta),],"feature",4),".")` I would treat the dimension as a candidate rhetorical or historical contrast unless evidence supports a stronger interpretation. Validation requires reading extreme speeches, comparing with independent political measures, examining time and party confounding, and checking sensitivity to preprocessing and influential documents. The plotted intervals represent approximate model-based uncertainty, not all sources of measurement error.
+
+```{r}
+#| results: asis
+show_plot("wordfish")
+show_table("wordfish_positions",50)
+```
+
+## CPD data note
+
+- **Source and permission:** [GovInfo CPD](https://www.govinfo.gov/help/cpd), [API search service](https://www.govinfo.gov/features/search-service-overview), and [GPO use policies](https://www.govinfo.gov/about/policies). Government works are generally public domain; third-party material can be an exception. I use the documented authenticated API, cache text locally, and publish only aggregate analysis, the manifest and the log.
+- **Query and selection:** `collection:(CPD) AND "Xi Jinping" AND publishdate:range(2021-01-20,)`. Follow pagination; deduplicate DCPD package IDs, require a readable body with the phrase, and classify administrations using the January 20, 2025 boundary. A date-only rule cannot resolve documents from before the inauguration on that day; verify titles and metadata where necessary.
+- **Gaps:** API indexing, editorial selection, extraction failures, date metadata, phrase matching and omitted synonyms limit coverage. HTML is preferred; PDF text is a fallback, and neither guarantees perfect removal of editorial material. Log failures and review the pagination status before calling the collection complete. No new Twitter API data are used.
+
+```{r}
+#| results: asis
+show_table("cpd_search_note")
+show_table("cpd_counts")
+show_table("run_status")
+```
+
+```{r}
+#| results: asis
+for(n in c("cpd_manifest","cpd_download_log")) if(file.exists(file.path(folder,paste0(n,".csv")))) cat(sprintf("- [%s](%s/%s.csv)\n",n,folder,n))
+```
+
+## References and code
+
+- [quanteda tutorials](https://tutorials.quanteda.io/), chapters 1–4 and 6.
+- [quanteda inaugural corpus](https://quanteda.io/reference/data_corpus_inaugural.html).
+- [Wordfish documentation](https://quanteda.io/reference/textmodel_wordfish.html).
+- Slapin, J. B., & Proksch, S.-O. (2008). A scaling model for estimating time-series party positions from texts. *American Journal of Political Science*, 52(3), 705–772.
+- Instructor's archived [summit data](https://raw.githubusercontent.com/datageneration/datamethods/master/textanalytics/summit_11162021.csv).
+- [Analysis R script](Assignment06_Hanying.R).

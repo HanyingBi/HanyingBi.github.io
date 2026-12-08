@@ -1,0 +1,155 @@
+---
+title: "Assignment 4: Webscraping 1"
+author: "Hanying Bi"
+subtitle: "EPPS 6302 · Fall 2026"
+format:
+  html:
+    toc: true
+    code-copy: true
+---
+
+## 0. Ask permission first
+
+Before scraping the [Wikipedia foreign-exchange reserves table](https://en.wikipedia.org/wiki/List_of_countries_by_foreign-exchange_reserves), I checked its `robots.txt` using `robotstxt::paths_allowed()`. The result was `TRUE`. I also included path checks for Books to Scrape and the alternative Wikipedia page in my script. The four additional book pages were checked before retrieval, with a two-second pause between page requests. A robots.txt result is not a substitute for reviewing the website's terms of use.
+
+## 1. Warm up: Books to Scrape
+
+I used `rvest` to extract titles, prices and star ratings from the first five pages of [Books to Scrape](https://books.toscrape.com/). I combined the pages into a dataframe of 100 books and three variables. I converted prices from strings to numeric values in pounds sterling and recoded ratings into integers from 1 to 5.
+
+| Statistic | Price (GBP) | Rating (1–5) |
+|:--|--:|--:|
+| Minimum | 10.16 | 1 |
+| Median | 34.77 | 3 |
+| Mean | 34.56 | 2.93 |
+| Maximum | 58.11 | 5 |
+
+## 2. Wikipedia scraping and cleaning
+
+### 2.a and 2.c. Foreign-exchange reserves
+
+The original table contained 198 rows and eight columns, including duplicate column names caused by multi-row headers. I removed two redundant header rows, discarded unused reserve and reference columns, stripped footnote markers and extra whitespace from country names, and excluded any World or Total rows. I retained reserves including gold and converted the original amounts from millions of US dollars to US dollars.
+
+I standardized reporting dates to `YYYY-MM-DD`. Albania's source date, April 31, 2024, is invalid, so I recorded it as missing and preserved the original date rather than guessing a correction. The cleaned table contains 196 country and territory observations, of which 195 have valid dates.
+
+| Wikipedia reporting year | Observations |
+|:--|--:|
+| 2024 | 168 |
+| 2025 | 6 |
+| 2026 | 21 |
+| Invalid date | 1 |
+
+Valid reporting dates range from March 1, 2024, to November 20, 2026. The table is therefore a mixed-date snapshot rather than a consistent annual dataset.
+
+### 2.b. Alternative Wikipedia table
+
+I selected the [list of U.S. states and territories by population](https://en.wikipedia.org/wiki/List_of_U.S._states_and_territories_by_population). The same HTML extraction functions worked, but the new table had 61 rows and 10 columns, compared with 198 rows and eight columns in the reserves table. It also contained an unnamed column, duplicate names, and one additional header row. The previous eight-column renaming and two-row deletion rules could not be reused: they would assign the wrong fields or remove a valid record. I modified the parser to distinguish the July 2025 population estimates from the April 2020 census counts. I retained the 50 states and Washington, DC, producing a dataset with 51 rows and four variables (state, both population measures, and House seats).
+
+## 3. API collection and comparison
+
+### 3.a. World Bank API
+
+I retrieved [total reserves including gold (FI.RES.TOTL.CD)](https://data.worldbank.org/indicator/FI.RES.TOTL.CD) with a single `WDI()` call for 2024 and 2025. After removing aggregate regions and missing reserve values, I obtained 296 country-year records: 164 for 2024 and 132 for 2025. All monetary values are in current US dollars.
+
+### 3.b. Comparison and data vintage
+
+I matched the two sources by exact country name and reporting year. Of the 196 Wikipedia records, 71 had no corresponding match and 125 had a match (63.78%). The unmatched records may reflect inconsistent country names, differences in geographic coverage, absent annual data, or incompatible reporting years. In particular, the 21 Wikipedia records from 2026 could not match the API query for 2024–2025, and Albania's invalid date could not be matched by year.
+
+The following examples were verified against the archived Wikipedia CSV and the original World Bank console output. Differences are Wikipedia minus World Bank, in billions of current US dollars.
+
+| Country | Wikipedia reporting date | Wiki (US$ bn) | WDI 2024 (US$ bn) | Difference (US$ bn) | Difference (%) |
+|:--|:--|--:|--:|--:|--:|
+| Algeria | 2024-03-01 | 68.028 | 83.007 | −14.979 | −18.05 |
+| Angola | 2024-03-15 | 14.200 | 14.243 | −0.043 | −0.30 |
+
+Both examples show lower Wikipedia values. Wikipedia reports country-specific dates, whereas WDI provides annual observations for 2024 and 2025. According to the [World Bank metadata](https://databank.worldbank.org/metadataglossary/World-Development-Indicators/series/viewall?search=Foreign), the indicator covers reserve assets including monetary gold. Differences may arise from reporting dates, gold and exchange-rate valuation, source definitions, or statistical revisions. Matching the calendar year does not ensure the same reference date, and these data alone cannot establish the exact reason for each discrepancy.
+
+### 3.c. When is scraping the right tool?
+
+Web scraping is appropriate when relevant data are publicly accessible, automated collection is permitted, and no suitable API or structured downloadable dataset is available. When a reliable API exists, it is generally preferable because it offers more structured and consistent access, although researchers must still preserve the data vintage.
+
+## 4. Research data plan: Measuring AI skills demand in municipal job postings
+
+**Source and rationale.** I plan to study how advertised AI qualifications vary across occupational experience levels, starting with [Jobs NYC Postings](https://data.cityofnewyork.us/d/kpav-sd4t) on NYC Open Data. Unlike commercial job boards, this official dataset provides standardized fields and direct access to municipal vacancies. I will collect job identifiers, agencies, titles, descriptions, qualifications, salaries and posting dates. I will distinguish AI capability from AI experience and code whether each qualification is required or preferred. The pilot represents municipal employment, not the entire metropolitan labor market.
+
+**Permissions and terms.** The portal's [robots.txt](https://data.cityofnewyork.us/robots.txt) specifies a one-second crawl delay and excludes certain browsing, login and other paths. The proposed API resource path is not expressly disallowed in the reviewed file. The [NYC Open Data terms](https://data.cityofnewyork.us/stories/s/Terms-of-Use/k9k7-3cje) and [public policies](https://cityofnewyork.github.io/opendatatsm/publicpolicies.html) allow public data access subject to city and agency terms, and provide no guarantee of data accuracy or completeness. I will recheck these rules before collection and avoid collecting personal information.
+
+**API versus scraping.** The portal offers a documented [Socrata API](https://www.nyc.gov/opendata/get-started/user-guides/open-data-apis). I will use it rather than scrape HTML. If a future source has no suitable API or downloadable dataset, I will consider scraping only after verifying permission and documenting why it is necessary.
+
+**Volume, rate limiting and caching.** I propose a 12-week pilot, collecting one snapshot each week, with an initial planning estimate of 2,000–5,000 records per snapshot. I will paginate sequentially, wait at least two seconds between requests, use an app token if appropriate, and back off on HTTP 429 responses. I will cache dated raw responses, query parameters and timestamps, then deduplicate postings using identifiers and text checks. Historical snapshots are important because the source can overwrite older records.
+
+**Failure detection.** I will validate expected fields, data types, missingness, unique identifiers and row counts before processing each snapshot. If a field disappears or the number of records changes unexpectedly, the pipeline will stop for inspection. I will retain the previous successful data version and manually review samples of the AI-skill labels. If HTML scraping becomes necessary, I will also test selectors against saved pages to detect layout changes.
+
+## Appendix: R code and data
+
+The code below documents the main analysis. It is displayed rather than executed when the page is rendered, so publication does not issue new web requests. The full script includes permission checks, data cleaning and exports.
+
+<details>
+<summary>Show key R code</summary>
+
+```r
+library(rvest)
+library(robotstxt)
+library(WDI)
+library(dplyr)
+library(stringr)
+library(readr)
+
+# Check permission before retrieving the page
+wiki_url <- paste0("https://en.wikipedia.org/wiki/",
+                   "List_of_countries_by_foreign-exchange_reserves")
+stopifnot(isTRUE(robotstxt::paths_allowed(wiki_url)))
+wiki_raw <- read_html(wiki_url) %>%
+  html_elements("table.wikitable") %>%
+  html_table(fill = TRUE)
+wiki_data <- wiki_raw[[1]]
+names(wiki_data) <- c("country", "continent", "reserves_1",
+                      "reserves_2", "reserves_3", "reserves_4",
+                      "date", "reference")
+
+wiki_clean <- wiki_data %>%
+  slice(-c(1, 2)) %>%
+  select(country, continent, reserves_1, date) %>%
+  rename(reserves_million = reserves_1, date_raw = date) %>%
+  mutate(country = str_squish(str_remove_all(country, "\\[[^]]*\\]|\\*")),
+         reserves_million = parse_number(reserves_million),
+         reserves_usd = reserves_million * 1e6,
+         date = parse_date(str_replace(str_squish(date_raw),
+                     "([A-Za-z]{3})[A-Za-z]+", "\\1"),
+                     format = "%d %b %Y", locale = locale("en"))) %>%
+  filter(!country %in% c("World", "Total"))
+
+wb_clean <- WDI(country = "all",
+                indicator = c(reserves_usd = "FI.RES.TOTL.CD"),
+                start = 2024, end = 2025, extra = TRUE) %>%
+  filter(region != "Aggregates", !is.na(reserves_usd))
+
+wiki_compare <- wiki_clean %>%
+  transmute(country, wiki_date = date,
+            year = as.integer(format(date, "%Y")),
+            wiki_reserves = reserves_usd)
+wb_compare <- wb_clean %>%
+  transmute(country, year, wb_reserves = reserves_usd)
+reserves_comparison <- inner_join(wiki_compare, wb_compare,
+                                  by = c("country", "year")) %>%
+  mutate(difference = wiki_reserves - wb_reserves,
+         absolute_difference = abs(difference),
+         difference_billion = difference / 1e9,
+         percent_difference = if_else(wb_reserves != 0,
+             difference / wb_reserves * 100, NA_real_))
+
+top_differences <- reserves_comparison %>%
+  arrange(desc(absolute_difference)) %>%
+  slice_head(n = 10)
+
+unmatched_wiki <- anti_join(wiki_compare, wb_compare,
+                            by = c("country", "year"))
+```
+
+</details>
+
+- [Full R script](assign04-data/Assignment04_Hanying_clean.R)
+- [Archived Wikipedia reserves CSV](assign04-data/wiki_reserves_raw.csv)
+- [Cleaned Wikipedia reserves CSV](assign04-data/wiki_reserves_clean.csv)
+- [Two verified comparison examples](assign04-data/verified_comparison_examples.csv)
+
+*Data availability note:* Book and population summary results are from the original R console outputs. The complete World Bank comparison export was not available when this report was assembled; the two numerical examples above are verified, not a claim that they are the largest differences. The cleaned Wikipedia CSV was reconstructed from the archived raw file using the recorded cleaning rules.

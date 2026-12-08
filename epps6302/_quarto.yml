@@ -1,0 +1,64 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+  - index.qmd
+  - cv.qmd
+  - assignment1.qmd
+  - assignment2.qmd
+  - assignment3.qmd
+  - assignment4.qmd
+  - assignment5.qmd
+  - assignment6.qmd
+  - assignment7.qmd
+  - assignment8.qmd
+  resources:
+  - assign02-data/**
+  - assign03-data/**
+  - assign04-data/**
+  - assign05-data/**
+  - assign06-data/**
+  - assign07-data/**
+  - assign08-results/**
+  - '*.R'
+  - AI_review_checklist.md
+website:
+  title: Hanying Bi | EPPS 6302
+  navbar:
+    left:
+    - href: index.qmd
+      text: Home
+    - href: cv.qmd
+      text: CV
+    - text: Assignments
+      menu:
+      - href: assignment1.qmd
+        text: Assignment 1
+      - href: assignment2.qmd
+        text: Assignment 2
+      - href: assignment3.qmd
+        text: Assignment 3
+      - href: assignment4.qmd
+        text: Assignment 4
+      - href: assignment5.qmd
+        text: Assignment 5
+      - href: assignment6.qmd
+        text: Assignment 6
+      - href: assignment7.qmd
+        text: Assignment 7
+      - href: assignment8.qmd
+        text: Assignment 8
+    - href: https://hanyingbi.github.io/
+      text: Personal website
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    code-copy: true
+    code-tools: true
+execute:
+  freeze: false
+  warning: false
+  message: false
+editor: source

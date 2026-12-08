@@ -1,0 +1,118 @@
+---
+title: "Assignment 7 — Social Media Data from the YouTube API"
+author: "Hanying Bi"
+format:
+  html:
+    toc: true
+    code-fold: true
+    self-contained: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+::: {.callout-warning}
+## Draft: analysis outputs not yet available
+The original analysis script is included, but the archived package lacks the generated outputs. Run the script locally, review the results, and render again. No missing results have been fabricated.
+:::
+
+
+```{r}
+#| include: false
+library(readr)
+library(knitr)
+p <- 'assign07-data'
+get <- function(n) {f <- file.path(p,paste0(n,'.csv')); if(file.exists(f)) read_csv(f,show_col_types=FALSE) else NULL}
+show <- function(n, digits=3) {x <- get(n); if(is.null(x)) cat('Not yet generated; run the collection/analysis script.\n') else if(!nrow(x)) cat('No records or no completed coding.\n') else print(kable(x,digits=digits))}
+fig <- function(n) {f <- file.path(p,paste0(n,'.png')); if(file.exists(f)) knitr::include_graphics(f) else cat('Plot not yet generated.')}
+val <- function(x,n,default='not available') if(is.null(x)||!nrow(x)||!n %in% names(x)||is.na(x[[n]][1])) default else as.character(x[[n]][1])
+m <- get('overall_metrics'); v <- get('validation'); l <- get('collection_log'); s <- get('search_overlap')
+pct <- function(x) if(!length(x)||is.na(x[1])) 'not available' else sprintf('%.1f%%',100*x[1])
+```
+
+## 0–1. Setup and sources
+
+The study uses public YouTube Data API v3 responses with a user-level API key, R, tuber and httr2. No OAuth or page scraping is used. The key and private data are excluded from version control. I follow the [tuber API conventions](https://gojiplus.github.io/tuber/articles/api-conventions.html), [quota documentation](https://developers.google.com/youtube/v3/determine_quota_cost) and [Developer Policies](https://developers.google.com/youtube/terms/developer-policies). The code uses explicit uploads and reply pagination to expose request costs; it does not reproduce the instructor's unavailable starter script verbatim.
+
+## 2. Collection design and quota
+
+```{r}
+#| results: asis
+show('quota_plan')
+```
+
+The planned maximum is eight search calls and 760 ordinary data units, below the separate default budgets of 100 searches and 10,000 data units. The tuber estimate covers its calls only; REST requests are counted separately, and the Google Cloud Console is the authoritative project total. Failed calls may consume quota. The following tables record actual usage and the search results, rather than assuming the API returned all requested records.
+
+```{r}
+#| results: asis
+show('run_metadata'); show('tuber_quota_usage'); show('rest_quota_log')
+show('search_summary'); show('search_overlap'); show('search_channels')
+show('upload_pages'); show('channel_route'); show('title_review_summary'); show('selection_counts')
+```
+
+## 3. Results
+
+### Collection coverage and concentration
+
+```{r}
+#| results: asis
+show('collection_log'); show('status_counts'); show('deduplication'); show('overall_metrics'); show('group_metrics')
+```
+
+```{r}
+fig('collection_plot')
+```
+
+```{r}
+fig('likes_plot')
+```
+
+### KWIC, phrases and keyness
+
+```{r}
+#| results: asis
+show('kwic_coverage'); show('kwic_tally'); show('phrases'); show('keyness')
+```
+
+```{r}
+fig('keyness_plot')
+```
+
+### Sentiment and human validation
+
+```{r}
+#| results: asis
+show('sentiment'); show('validation'); show('validation_confusion')
+```
+
+```{r}
+fig('sentiment_plot')
+```
+
+## 3–4. Short report
+
+**Search and selection.** The query was exactly “US midterm election.” The two publication windows were September 1–October 27, 2026, and November 4 through the retrieval date (UTC); the first excludes the last campaign week and Election Day itself. Both were queried with relevance and viewCount ordering, with a maximum of 100 results per ordering. Search totals are approximate platform estimates, not the number actually delivered. I deduplicated video IDs before joining statistics and examined channel concentration and overlap. NBC News, Fox News, and BBC News represent national broadcast, cable, and international news outlets. The uploads route is cheaper and less dependent on search ranking, but the title filter can miss relevant stories without explicit election words and can include unrelated elections. The title-review table records the actual manual audit; blank labels are not evidence of accuracy. Selection uses up to three newest eligible videos per channel and window, rather than choosing on sentiment or engagement.
+
+**Coverage.** The script received `r val(m,'comments')` unique comments across the selected videos. The log separates successful, disabled, empty and failed requests, and compares received counts against the platform's reported count. A gap cannot be assigned to any single cause: caps, incomplete reply pagination, unavailable or moderated comments, and changing counts can all contribute. The reply share was `r pct(if(is.null(m)) NA_real_ else m$reply_share)`. The top 1% of observed comments by likes accounted for `r pct(if(is.null(m)) NA_real_ else m$top1pct_like_share)` of observed likes; the most active tenth of identifiable authors contributed `r pct(if(is.null(m)) NA_real_ else m$top10pct_author_share)` of comments with identifiable authors. Exact duplicate texts numbered `r val(m,'exact_duplicate_texts')`. Repetition does not establish automated behavior. Neither likes nor repeated posting should be interpreted as independent votes.
+
+**Text analytics.** Each unique comment is a document, including replies. Channel, video, reply status, likes, comment date and video publication cohort remain document variables. URLs, mentions, punctuation and symbols (including emoji) are removed from model tokens but original text remains available privately for reading. KWIC examines democrat*, republican*, trump, vote* and ballot* before interpretation. Party, candidate, process and grievance labels distinguish political references from judgments. The phrase table records the assigned multiword expressions and two locally reviewable candidate additions. Keyness compares each channel with the other two, reverses the contrast, and compares video cohorts. Its signed chi-square identifies unequal relative term frequencies; those differences can arise from stories covered, commenter composition, moderation or sampling order, not necessarily ideological change. The results table supplies the actual distinctive features; no direction is asserted without output.
+
+**Sentiment.** The LSD2015 dictionary provides positive and negative counts, accounting for its negated categories. I classify comments by the larger count, with ties labeled neither. The channel-period table describes this operational measure, not voter approval. Sarcasm, references to “landslide” or “rigged,” negation and discussion of someone else's statements can make dictionary scores misleading. Human validation uses a seeded random sample of up to 40 comments, labeled positive, negative or neither without showing the dictionary prediction. The number actually coded is `r val(v,'human_coded')`; observed agreement is `r pct(if(is.null(v)) NA_real_ else v$agreement)`. If no labels are entered, agreement remains unavailable rather than being simulated.
+
+**Data-generating processes.** The archived Biden–Xi tweets in Assignment 6 were produced by platform users for a networked public and selected by search keywords and a narrow summit window. The historical API access cannot simply be recreated. CPD documents were produced by the government for a public and official audience, selected by the Office of the Federal Register and the research query; they illuminate published government communication, not public opinion. YouTube comments are written by self-selected viewers under particular videos and screened by channels and platform moderation. They can be queried again, but results, counts and rankings may change. Because this run collects both video cohorts retrospectively, comments on pre-election videos may have been posted after the election: the comparison is not a before/after snapshot of voters' attitudes. These sources support different claims about visible discourse, official communication and selected audiences. Freelon (2018) emphasizes why changing platform access matters for computational research; the reproducible record here is the procedure and its documented limitations, not a claim to recover an identical historical population.
+
+## Data note
+
+Source: YouTube Data API v3. Permission: API key for public reads, subject to developer terms, quota, and the 30-day retention limit. No scraped transcripts or pages. Retrieval is retrospective; windows refer to video publication dates, not comment posting dates. Search orders, exact term, title filter, channel choices, request caps, retrieval time and separate retention deadlines are recorded below. The sample excludes unavailable videos, comments not returned by the API, and comments outside the request caps. The upload-page cap and status table document any incomplete channel coverage. Only logs and non-identifying aggregate tables are published for the assignment, subject to applicable API terms; no comment text, author names/IDs, or keys. Raw data and local review files must be deleted by the manifest deadline. Review applicable restrictions on aggregation and derived metrics before public posting; seek instructor guidance or approval if necessary.
+
+```{r}
+#| results: asis
+show('manifest_before'); show('manifest_after')
+```
+
+References: Freelon, D. (2018). Computational Research in the Post-API Age. *Political Communication*, 35(4), 665–668. YouTube Data API [quota](https://developers.google.com/youtube/v3/determine_quota_cost) and [developer policies](https://developers.google.com/youtube/terms/developer-policies). [quanteda](https://quanteda.io/).
+
+## Reproducibility
+
+Collection: `Assignment07_Hanying.R`. Offline analysis and manual validation: `Assignment07_analysis.R`. The scripts never need to print the API key. Render reads only aggregate outputs, without contacting YouTube. Optional network and httr2 comparison exercises are omitted.

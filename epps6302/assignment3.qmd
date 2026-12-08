@@ -1,0 +1,125 @@
+---
+title: "Assignment 3: ACS via tidycensus"
+author: "Hanying Bi"
+subtitle: "EPPS 6302 | Fall 2026"
+format:
+  html:
+    toc: false
+---
+
+## Data and variables
+
+**Source:** U.S. Census Bureau, 2020–2024 ACS five-year estimates, collected with `tidycensus`; **geography:** all 254 Texas counties. The dataset retains estimates and margins of error (MOEs) for median household income, the population below poverty, and the population for whom poverty status is determined. The poverty rate is the latter two variables' ratio (below-poverty count divided by the poverty universe).
+
+## 4.a. Choropleth map
+
+![Median household income across Texas counties.](assign03-data/texas_income_map.png){fig-alt="County-level Texas map showing estimated median household income using a purple-to-yellow scale." width=100%}
+
+Several counties around major metropolitan areas show relatively high median household income, while parts of southern and western Texas have lower estimates. Rockwall has the highest county point estimate ($127,981), and Swisher has the lowest ($36,165).
+
+## 4.b. Poverty rate rankings
+
+| Rank within group | Highest-poverty county | Rate | MOE (pp) | Lowest-poverty county | Rate | MOE (pp) |
+|---:|:---|---:|---:|:---|---:|---:|
+| 1 | Dimmit | 41.11% | ±8.88 | Rockwall | 4.04% | ±0.69 |
+| 2 | Zapata | 38.39% | ±6.04 | Sterling | 4.32% | ±2.88 |
+| 3 | Zavala | 33.92% | ±9.53 | Sutton | 4.51% | ±2.85 |
+| 4 | Starr | 33.52% | ±3.23 | Kendall | 5.03% | ±1.43 |
+| 5 | Duval | 33.27% | ±8.40 | Armstrong | 5.19% | ±2.80 |
+| 6 | Presidio | 32.00% | ±12.78 | Foard | 5.57% | ±4.39 |
+| 7 | Edwards | 31.87% | ±23.24 | Roberts | 5.65% | ±3.87 |
+| 8 | Jim Hogg | 31.43% | ±11.15 | Loving | 6.06% | ±2.52 |
+| 9 | Swisher | 30.10% | ±6.90 | Hemphill | 6.19% | ±3.24 |
+| 10 | Kleberg | 28.09% | ±4.33 | Collin | 6.23% | ±0.35 |
+
+: Ten highest and ten lowest county poverty-rate estimates. MOEs are in percentage points (pp) at the ACS 90% confidence level. Rankings use unrounded point estimates.
+
+## 4.c. Uncertainty check
+
+| County | Poverty rate | MOE (pp) | Approximate 90% confidence interval |
+|:---|---:|---:|:---|
+| Rockwall County | 4.04% | ±0.69 | 3.35%–4.73% |
+| Sterling County | 4.32% | ±2.88 | 1.44%–7.21% |
+
+Rockwall and Sterling have estimated poverty rates of 4.04% and 4.32%, respectively. Their confidence intervals overlap. Although Rockwall ranks lower by point estimate, the ranking alone does not establish that its true poverty rate is lower. The overlap check is descriptive, not a formal significance test.
+
+## 4.d. Methods note
+
+I used the 2020–2024 American Community Survey (ACS) five-year estimates to examine household income and poverty across 254 Texas counties. County-level geography allows meaningful regional comparisons while maintaining a readable statewide map.
+
+I collected median household income (B19013_001), the population below the poverty threshold (B17001_002), and the population for whom poverty status was determined (B17001_001). I divided the poverty count by its corresponding population denominator to account for differences in county population size. I propagated the margins of error using `moe_prop()` rather than treating the derived rates as exact.
+
+The income map reveals geographic variation, while the poverty table ranks counties by their estimated rates. However, ACS estimates are subject to sampling uncertainty. The overlapping confidence intervals for Rockwall and Sterling illustrate why rankings based on point estimates are not definitive. Counties with particularly large margins of error require cautious interpretation. The original estimates, margins of error and spatial data were retained to support reproducibility.
+
+::: {.callout-note collapse="true"}
+## R code: original data collection
+
+The following code documents the collection process. It is displayed without execution; no API key is included. The map and tables above use saved outputs from the original collection.
+
+```r
+library(tidycensus)
+library(tigris)
+library(sf)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(readr)
+options(tigris_use_cache = TRUE)
+
+# Explore variable definitions (original collection step)
+vars <- load_variables(2024, "acs5")
+my_vars <- c(income = "B19013_001", pov = "B17001_002",
+             povden = "B17001_001")
+vars %>% filter(name %in% unname(my_vars))
+
+# Retrieve the original data with geometry (requires locally configured key)
+acs_wide <- get_acs(
+  geography = "county", variables = my_vars,
+  state = "TX", year = 2024, survey = "acs5",
+  geometry = TRUE, output = "wide"
+)
+acs_wide <- acs_wide %>%
+  mutate(pov_rate = povE / povdenE,
+         pov_moe = moe_prop(povE, povdenE, povM, povdenM))
+```
+:::
+
+::: {.callout-note collapse="true"}
+## R code: reproduce the map, table and uncertainty check
+
+```r
+# Reproduce the analysis from the saved data without an API request.
+# Run from the directory containing assignment3.qmd.
+library(sf)
+library(dplyr)
+library(ggplot2)
+acs_wide <- readRDS("assign03-data/acs_TX_2024.rds")
+
+income_map <- ggplot(acs_wide) +
+  geom_sf(aes(fill = incomeE), color = "white", linewidth = 0.1) +
+  scale_fill_viridis_c(name = "Median Household\nIncome",
+                       labels = scales::label_dollar()) +
+  labs(title = "Median Household Income across Texas Counties",
+       subtitle = "2020–2024 ACS 5-Year Estimates",
+       caption = "Source: U.S. Census Bureau via tidycensus") +
+  theme_minimal()
+income_map
+
+county_data <- acs_wide %>% st_drop_geometry() %>%
+  filter(is.finite(pov_rate))
+top10 <- county_data %>% arrange(desc(pov_rate)) %>%
+  select(NAME, pov_rate, pov_moe, povE, povM) %>% slice_head(n = 10)
+bottom10 <- county_data %>% arrange(pov_rate) %>%
+  select(NAME, pov_rate, pov_moe, povE, povM) %>% slice_head(n = 10)
+top10
+bottom10
+
+uncertainty_check <- bottom10 %>%
+  filter(NAME %in% c("Rockwall County, Texas", "Sterling County, Texas")) %>%
+  mutate(lower_ci = pmax(0, pov_rate - pov_moe),
+         upper_ci = pmin(1, pov_rate + pov_moe)) %>%
+  select(NAME, pov_rate, pov_moe, lower_ci, upper_ci)
+uncertainty_check
+max(uncertainty_check$lower_ci) <= min(uncertainty_check$upper_ci)
+```
+:::

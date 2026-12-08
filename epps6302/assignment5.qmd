@@ -1,0 +1,127 @@
+---
+title: "Assignment 5: Government Data API"
+subtitle: "EPPS 6302 — Methods of Data Collection and Production"
+author: "Hanying Bi"
+format:
+  html:
+    code-fold: true
+    toc: false
+execute:
+  warning: false
+  message: false
+---
+
+::: {.callout-warning}
+## Draft: analysis outputs not yet available
+The original analysis script is included, but the archived package lacks the generated outputs. Run the script locally, review the results, and render again. No missing results have been fabricated.
+:::
+
+
+```{r}
+#| echo: false
+library(readr)
+library(dplyr)
+load_output <- function(name) {
+  path <- file.path("assign05-data", name)
+  if (file.exists(path)) read_csv(path, show_col_types = FALSE) else NULL
+}
+meta <- load_output("run_metadata.csv")
+api <- load_output("api_hearings.csv")
+manual <- load_output("manual_hearings.csv")
+log <- load_output("download_log.csv")
+comp <- load_output("comparison.csv")
+ready <- !is.null(meta) && !is.null(api) && !is.null(manual) && !is.null(log) && !is.null(comp)
+```
+
+## 0–1. Setup and manual search
+
+I configured the GovInfo API key in a local `.Renviron` file; the R environment confirmed that the variable was present. The key is excluded from the public website. The search targets Senate Foreign Relations Committee hearings in the Congressional Hearings (CHRG) collection, using the following query in both the [GovInfo search interface](https://www.govinfo.gov/app/search/) and the API:
+
+`collection:CHRG AND chamber:senate AND committee:"Foreign Relations"`
+
+The sorting criterion is publication date, newest first. Publication dates are not necessarily the dates on which hearings took place. GovInfo search may return multiple parts of a hearing, so the comparison uses unique package IDs and keeps the first matching granule for downloading.
+
+```{r}
+#| echo: false
+#| results: asis
+if (ready) {
+  cat("The collections test returned ", meta$collections_test[1], ". The website export supplied ", nrow(manual), " distinct hearing packages for comparison. The API search started at ", meta$api_search_started_utc[1], " (UTC).\n\n", sep="")
+} else cat("**Collection status:** the API key was configured, but the live query, website export and download results have not yet been verified. Run the accompanying R script locally to populate this report.\n\n")
+```
+
+## 2–3. API retrieval and comparison
+
+The workflow tests `/collections`, retrieves an example CHRG update listing, and submits a JSON POST request to `/search`. It follows the returned `offsetMark` if additional pages are necessary. For each selected hearing it requests package and granule metadata and retrieves a PDF; the website-export route instead uses the public content links. The code records retrieval outcomes, file sizes and PDF text-extraction checks in a log. Original PDFs and raw API responses are kept in a private, ignored folder.
+
+```{r}
+#| eval: false
+library(httr2)
+body <- list(
+  query = 'collection:CHRG AND chamber:senate AND committee:"Foreign Relations"',
+  pageSize = 100,
+  offsetMark = "*",
+  sorts = list(list(field = "publishdate", sortOrder = "DESC"))
+)
+found <- request("https://api.govinfo.gov/search") |>
+  req_url_query(api_key = Sys.getenv("GOVINFO_API_KEY")) |>
+  req_body_json(body) |>
+  req_perform() |>
+  resp_body_json()
+```
+
+```{r}
+#| echo: false
+#| results: asis
+if (ready) {
+  a <- nrow(api); m <- nrow(manual)
+  overlap <- sum(comp$in_api & comp$in_website)
+  cat("The API returned **", a, "** selected hearing packages using ", meta$search_pages[1], " search page(s). ", sep="")
+  if (m < 10 || a < 10) {
+    cat("The comparison is incomplete because one route contains fewer than ten distinct packages. The observed overlap is ", overlap, " packages.\n\n", sep="")
+  } else if (overlap == 10) {
+    cat("Both routes returned the same ten hearing packages. ")
+    if (all(comp$same_granule, na.rm=TRUE)) cat("The selected granule IDs also agree.\n\n") else cat("Some selected granule IDs differ, so the files need not be identical.\n\n")
+  } else {
+    cat("The two lists share ", overlap, " of ten packages and therefore differ. Possible explanations include different retrieval times, publication-date ties, or differences in how the interface and API represent granules. The IDs alone do not establish the cause.\n\n", sep="")
+  }
+  cat("**API selection (publication date order)**\n\n")
+  print(knitr::kable(api |> select(rank, package_id, publication_date, title), col.names=c("Rank", "Package ID", "Publication date", "Title")))
+  cat("\n\n**Download status**\n\n")
+  print(knitr::kable(log |> count(method, status), col.names=c("Method", "Status", "Count")))
+  if (m > 0 && overlap < max(a,m)) {
+    cat("\n\n**Unmatched package IDs**\n\n")
+    print(knitr::kable(comp |> filter(!in_api | !in_website) |> select(package_id, in_api, in_website)))
+  }
+  cat("\n\n")
+} else cat("The ten-document comparison and download counts are pending the local run; no unobserved outcomes are reported here.\n\n")
+```
+
+## 4. Short report
+
+**a. Document usability.** Hearing PDFs preserve the printed record and its layout, but they are not immediately suitable for quantitative analysis. To build a corpus, I would extract text page by page, remove recurring headers and footers, identify speakers and testimony sections, and use OCR only where pages lack usable text. For a structured table, I would define a consistent unit of analysis, such as a hearing or a speaker turn, and validate extracted fields against the original documents.
+
+```{r}
+#| echo: false
+#| results: asis
+if (ready) {
+  checked <- log |> filter(method == "api", status %in% c("cached", "downloaded"), !is.na(pages))
+  if (nrow(checked)) cat("The automated text check covered ", nrow(checked), " API PDFs and ", sum(checked$pages), " pages; ", sum(checked$empty_text_pages), " pages contained no non-whitespace extracted text. This diagnostic does not establish transcription accuracy, reading order or OCR quality.\n\n", sep="") else cat("No API PDF passed the text-extraction check; usability could not be verified empirically.\n\n")
+}
+```
+
+**b. Improvements.** I would prefer available HTML or text files for corpus construction and use MODS or package metadata for identifiers, titles and publication dates before opening any PDF. I would retain the PDFs for validation, record retrieval times and file hashes, cache downloads, and log failed requests rather than silently omit documents. GovInfo includes selected hearings, and publication may lag behind the hearing itself, so the ten most recently published documents are not necessarily the ten most recently held hearings.
+
+**c. API versus the website and scraping (two sentences).** The API provides structured metadata, persistent document identifiers, pagination and programmatic access to available content formats, making collection easier to automate and document than manual search. Unlike HTML scraping, it offers documented request and response structures, although rate limits, coverage gaps and API changes still require validation and careful logging.
+
+## Download log and documentation
+
+```{r}
+#| echo: false
+#| results: asis
+if (ready) {
+  cat("[Download log (CSV)](assign05-data/download_log.csv) · [API list](assign05-data/api_hearings.csv) · [Website list](assign05-data/manual_hearings.csv) · [Comparison](assign05-data/comparison.csv) · [Query metadata](assign05-data/run_metadata.csv)\n\n")
+  if (nrow(log)) print(knitr::kable(log |> select(method, package_id, status, pages, empty_text_pages), col.names=c("Method", "Package ID", "Status", "Pages", "Empty text pages")))
+} else cat("The download log will appear here after running the collection script locally.\n\n")
+```
+
+Sources: [GovInfo API Search Service](https://www.govinfo.gov/features/search-service-overview); [Congressional Hearings documentation](https://www.govinfo.gov/help/chrg); [Search results and export instructions](https://www.govinfo.gov/help/search-results); [GovInfo API documentation](https://api.govinfo.gov/docs).

@@ -1,0 +1,25 @@
+---
+title: "Assignment 1: Personal Website Design"
+author: "Hanying Bi"
+subtitle: "EPPS 6302 · Fall 2026"
+---
+
+## Website design and development
+
+This personal academic website was developed using Quarto and RStudio and published through GitHub Pages. The purpose is to present my academic background and coursework as a doctoral student in Public Policy and Political Economy at the University of Texas at Dallas. I organized the Fall 2026 EPPS 6302 materials as a separate Quarto website project so that previously completed coursework is not overwritten.
+
+## Visual design
+
+I chose the Cosmo theme for its clean typography and restrained color palette. A consistent navigation bar and descriptive section headings make the material easier to locate and read. The layout adapts to different screen sizes, and the table of contents helps readers navigate longer reports.
+
+## Website organization
+
+The course overview provides a direct route to the eight assignment pages. A dedicated Assignments drop-down menu keeps these reports separate from coursework for other classes. Each assignment has its own Quarto source file; supporting figures, archived data, and analysis scripts are stored with the relevant report. The Home link returns to the existing personal website. The CV page is reserved for my updated academic CV, which must be supplied before the assignment is complete.
+
+## Technical implementation
+
+The `_quarto.yml` file defines the project structure, navigation, and HTML format. Quarto combines narrative explanations, code, tables and figures in reproducible documents. For archived analyses, cached outputs are used instead of repeatedly querying external services. For reports that lack completed analysis outputs, the page explicitly indicates what remains to be run. GitHub supports version control and GitHub Pages serves the rendered website. The source files and scripts remain accessible for review.
+
+The website is intended to support course submission and serve as a portfolio that I can continue developing throughout my doctoral studies.
+
+Website: <https://hanyingbi.github.io/epps6302/>

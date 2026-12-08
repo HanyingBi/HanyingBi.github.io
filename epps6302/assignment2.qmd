@@ -1,0 +1,143 @@
+---
+title: "Assignment 2: Google Trends — Two Ways to Get the Same Data"
+author: "Hanying Bi"
+date: "2026-12-06"
+format:
+  html:
+    toc: false
+    code-copy: true
+---
+
+## Query parameters (A.1.c)
+
+| Parameter | Setting |
+|---|---|
+| Source | Google Trends website; R (`gtrendsR`) |
+| Search terms | Trump, Kamala Harris, Election (original); Trump, Harris, election (matched query) |
+| Geography | United States (US) |
+| Time window | Past five years; past 90 days for the interval test |
+| Category / search type | All categories (0) / Web Search |
+| Retrieval date / time | December 6, 2026 (CST); exact website download and initial R query times not recorded in the available materials |
+
+The additional website queries used Kamala Harris and Election (Trump removed), and housing, with the original five-year settings. The two successful repeat R queries were initiated about 7.37 minutes apart, with the second initiated at 9:34:35 p.m. CST.
+
+## Website data (A.1–A.2)
+
+The original file covers December 5, 2021–December 6, 2026 (262 weekly observations per term). Shortening the window to 90 days yielded 92 daily observations (September 6–December 6, 2026). Google Trends measures normalized relative interest, not counts: 100 denotes the query's peak and 0 indicates insufficient search data. Values below 1 indicate very low interest. Removing Trump left all 262 values for each remaining term unchanged, likely because Election still defined the peak of 100.
+
+I also queried “housing”; its 262 weekly observations peak on April 12, 2026. The topic remains timely: a [December 3, 2026 Harvard Joint Center for Housing Studies article](https://www.jchs.harvard.edu/blog/its-not-just-interest-rates-high-home-prices-leave-millions-potential-homebuyers-sidelines) discussed barriers to homeownership from high prices and interest rates.
+
+## R collection and measurement (A.3; note on terms)
+
+I collected the matched US series using `gtrendsR`, queried tariff over its full history worldwide and in Great Britain, compared US/GB/TW, and queried tariff, China military and Taiwan worldwide. Taiwan reached a peak around 2022, tariff rose substantially in 2025, and China military remained relatively low. The object `tct` contained `interest_over_time` and six components absent from the downloaded time-series CSV: `interest_by_country`, `interest_by_region`, `interest_by_dma`, `interest_by_city`, `related_topics` and `related_queries`.
+
+Harris and Kamala Harris show similar 2024 election-period spikes but different baselines. Harris has higher interest outside that period because the broader term can include unrelated people, businesses and places. Kamala Harris is a more specific measure, though it may miss searches using only her surname.
+
+<details>
+<summary>R code: data collection and keyword comparison</summary>
+
+```r
+library(gtrendsR)
+library(tidyverse)
+
+TrumpHarrisElection <- gtrends(
+  c("Trump", "Harris", "election"), onlyInterest = TRUE,
+  geo = "US", gprop = "web", time = "today+5-y", category = 0
+)
+the_df <- TrumpHarrisElection$interest_over_time
+plot(TrumpHarrisElection)
+write_csv(the_df, "r_original.csv")
+
+tg <- gtrends("tariff", time = "all")
+tg_GB <- gtrends("tariff", geo = "GB", time = "all")
+tg_countries <- gtrends("tariff", geo = c("US", "GB", "TW"), time = "all")
+tct <- gtrends(c("tariff", "China military", "Taiwan"), time = "all")
+plot(tg); plot(tg_GB); plot(tg_countries); plot(tct)
+names(tct)
+
+harris_comparison <- gtrends(
+  c("Harris", "Kamala Harris"), onlyInterest = TRUE,
+  geo = "US", gprop = "web", time = "today+5-y", category = 0
+)
+plot(harris_comparison)
+```
+
+</details>
+
+## Comparing the methods (A.4.a)
+
+Of 786 matched website and R observations, 785 (99.87%) were identical. The only discrepancy was Trump on March 15, 2026: the website returned 4 and R returned 3. The signed mean difference (R − website) was −0.00127 index points; the mean absolute difference was 0.00127 and the maximum was 1.
+
+![Website versus R: weekly US search interest, December 2021–December 2026. The two lines nearly overlap. For plotting, reported values below 1 are represented by 0.5.](assign02-data/website-vs-r.png){#fig-comparison width=90%}
+
+<details>
+<summary>R code: reproduce the comparison and plot from cached CSV files</summary>
+
+```r
+library(tidyverse)
+web_data <- read_csv("assign02-data/web_matched.csv", skip = 2,
+                     show_col_types = FALSE)
+names(web_data) <- c("date", "Harris", "Trump", "election")
+web_long <- web_data %>%
+  mutate(across(-date, as.character)) %>%
+  pivot_longer(-date, names_to = "keyword", values_to = "hits_web")
+r_long <- read_csv("assign02-data/r_original.csv", show_col_types = FALSE) %>%
+  transmute(date = as.Date(date), keyword, hits_r = as.character(hits))
+comparison <- inner_join(web_long, r_long, by = c("date", "keyword"))
+comparison %>% summarise(total = n(), identical = sum(hits_web == hits_r),
+                         different = sum(hits_web != hits_r),
+                         identical_pct = mean(hits_web == hits_r) * 100)
+comparison %>% filter(hits_web != hits_r)
+comparison_numeric <- comparison %>%
+  mutate(web_value = as.numeric(ifelse(hits_web == "<1", "0.5", hits_web)),
+         r_value = as.numeric(ifelse(hits_r == "<1", "0.5", hits_r)),
+         difference = r_value - web_value)
+comparison_numeric %>% summarise(mean_difference = mean(difference),
+  mean_absolute_difference = mean(abs(difference)),
+  max_absolute_difference = max(abs(difference)))
+comparison_numeric %>%
+  select(date, keyword, Website = web_value, R = r_value) %>%
+  pivot_longer(c(Website, R), names_to = "source", values_to = "hits") %>%
+  ggplot(aes(date, hits, color = source, linetype = source)) +
+  geom_line() + facet_wrap(~keyword, ncol = 1) +
+  labs(x = "Date", y = "Relative Search Interest", color = "Source",
+       linetype = "Source") + theme_minimal()
+```
+
+</details>
+
+## Methodological implications (A.4.b–c)
+
+**Reproducibility:** Identical settings need not return identical sampled and normalized values. **Provenance:** R records the query in code and returns metadata such as geography and time window; website settings and retrieval timestamps require manual documentation. **Scale:** R automates large collections, but separately normalized batches are not directly comparable without a common scaling strategy. **Fragility:** My initial second repeat request returned HTTP 429, then succeeded on retry. The unofficial interface can be rate-limited or change; caching and validation are essential.
+
+The two successful R queries, initiated 7.37 minutes apart, matched on 785 of 786 observations (99.87%). Trump on December 18, 2022 changed from 2 to 1. These results show that exact numerical reproducibility is not guaranteed. Researchers should archive raw pulls and timestamps, check robustness to sampling variability, and avoid interpreting small differences as substantive changes.
+
+<details>
+<summary>R code: repeated-query experiment</summary>
+
+```r
+# This records the original experiment procedure. Do not re-run when rendering.
+query <- function() gtrends(c("Trump", "Harris", "election"),
+  onlyInterest = TRUE, geo = "US", gprop = "web",
+  time = "today+5-y", category = 0)
+time_1 <- Sys.time()
+pull_1 <- query()
+write_csv(pull_1$interest_over_time, "pull_1.csv")
+# Several minutes later, after the rate-limited attempt:
+time_2 <- Sys.time()
+pull_2 <- query()
+write_csv(pull_2$interest_over_time, "pull_2.csv")
+difftime(time_2, time_1, units = "mins")
+repeat_comparison <- inner_join(pull_1$interest_over_time,
+  pull_2$interest_over_time, by = c("date", "keyword", "geo"),
+  suffix = c("_1", "_2"))
+repeat_comparison %>% summarise(total = n(),
+  identical = sum(hits_1 == hits_2), different = sum(hits_1 != hits_2),
+  identical_pct = mean(hits_1 == hits_2) * 100)
+repeat_comparison %>% filter(hits_1 != hits_2) %>%
+  select(date, keyword, hits_1, hits_2)
+```
+
+</details>
+
+*Source:* [Google Trends data and normalization](https://support.google.com/trends/answer/4365533). The figure is based on archived downloads. Online collection code is displayed rather than executed during rendering. Repeat-query findings are reported from the original R console output.
